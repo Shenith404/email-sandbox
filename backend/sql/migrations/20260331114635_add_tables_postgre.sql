@@ -5,10 +5,10 @@ CREATE TABLE IF NOT EXISTS projects (
     id BIGINT PRIMARY KEY ,
     name TEXT NOT NULL,
     smtp_user TEXT NOT NULL UNIQUE,
-    stmp_pass TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    smtp_pass TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )
-
+;
 CREATE TABLE IF NOT EXISTS emails (
     id BIGINT PRIMARY KEY,
     project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS emails (
     received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )
 
+;
+
 CREATE INDEX IF NOT EXISTS idx_emails_project ON emails(project_id, received_at DESC);
 
 CREATE TABLE attachments (
@@ -32,6 +34,8 @@ CREATE TABLE attachments (
     size_bytes BIGINT NOT NULL,
     date BYTEA NOT NULL
 )
+
+;
 
 
 

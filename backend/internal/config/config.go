@@ -35,15 +35,11 @@ type PostgresConfig struct {
 	MinConns int32
 }
 
-
-
 // RateLimitConfig holds rate limiter configuration
 type RateLimitConfig struct {
 	HoldRequestsPerMinute int // 20 requests per IP per minute for /hold
 	BucketTTL             time.Duration
 }
-
-
 
 // Load loads configuration from environment variables
 func Load() *Config {
@@ -61,18 +57,16 @@ func Load() *Config {
 			Port:     getEnvAsInt("POSTGRES_PORT", 5432),
 			User:     getEnv("POSTGRES_USER", "admin-user"),
 			Password: getEnv("POSTGRES_PASSWORD", "password"),
-			DBName:   getEnv("POSTGRES_DB", "cinema_db"),
+			DBName:   getEnv("POSTGRES_DB", "mailsandbox"),
 			SSLMode:  getEnv("POSTGRES_SSL_MODE", "disable"),
 			MaxConns: int32(getEnvAsInt("POSTGRES_MAX_CONNS", 25)),
 			MinConns: int32(getEnvAsInt("POSTGRES_MIN_CONNS", 5)),
 		},
-		
-		
+
 		RateLimit: RateLimitConfig{
 			HoldRequestsPerMinute: getEnvAsInt("RATE_LIMIT_HOLD_PER_MINUTE", 20),
 			BucketTTL:             getEnvAsDuration("RATE_LIMIT_BUCKET_TTL", 1*time.Minute),
 		},
-
 	}
 }
 

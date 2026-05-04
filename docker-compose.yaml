@@ -13,7 +13,7 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./sql:/docker-entrypoint-initdb.d:ro
+      - ./backend/sql:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
         - "CMD-SHELL"
@@ -45,7 +45,7 @@ services:
     working_dir: /src
     volumes:
       - ./:/src
-    command: ["generate", "-f", "sqlc.yaml"]
+    command: ["generate", "-f", "backend/sqlc.yaml"]
     networks:
       - sandbox-network
 

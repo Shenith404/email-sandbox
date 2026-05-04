@@ -10,17 +10,19 @@ import (
 	"net/mail"
 	"strconv"
 	"strings"
-	"github.com/shenith404/email-sandbox/internal/store"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shenith404/email-sandbox/internal/db"
 	"golang.org/x/crypto/bcrypt"
 )
 
 type Server struct {
 	addr   string
-	db     *store.PostgresStore
+	db     *db.Queries
 	notify chan string // project_id that got a new email
 }
 
-func New(addr string, db *store.PostgresStore, notify chan string) *Server {
+func New(addr string, db *db.Queries, notify chan string) *Server {
 	return &Server{addr: addr, db: db, notify: notify}
 }
 
@@ -128,7 +130,7 @@ func (s *Server) handleConn(conn net.Conn) {
 				}
 				rawMsg.WriteString(dataLine + "\n")
 			}
-			s.storeEmail(projectID, mailFrom, rcptTo, rawMsg.String())
+			s.storeEmail(projectID, mailFrom, strings.Join(rcptTo, ","), rawMsg.String())
 			if s.notify != nil {
 				s.notify <- strconv.FormatInt(projectID, 10)
 			}
@@ -151,7 +153,7 @@ func (s *Server) handleConn(conn net.Conn) {
 	}
 }
 
-func (s *Server) storeEmail(projectID int64, from string, to []string, raw string) {
+func (s *Server) storeEmail(projectID int64, from string, to string, raw string) {
 	msg, err := mail.ReadMessage(strings.NewReader(raw))
 	var subject, htmlBody, textBody string
 	if err == nil {
@@ -161,33 +163,31 @@ func (s *Server) storeEmail(projectID int64, from string, to []string, raw strin
 	}
 
 	ctx := context.Background()
-	params := store.InsertEmailParams{
+	params := db.InsertEmailParams{
 		ProjectID:  projectID,
 		MailFrom:   from,
 		RcptTo:     to,
-		Subject:    stringPtr(subject),
-		HtmlBody:   stringPtr(htmlBody),
-		TextBody:   stringPtr(textBody),
+		Subject:    textValue(subject),
+		HtmlBody:   textValue(htmlBody),
+		TextBody:   textValue(textBody),
 		RawMessage: raw,
 	}
-	if err := s.db.InsertEmail(ctx, params); err != nil {
+	if _, err := s.db.InsertEmail(ctx, params); err != nil {
 		log.Printf("store email error: %v", err)
 	}
 }
 
-func stringPtr(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
-}
+
 
 func extractAngle(s string) string {
-	s = strings.ToLower(s)
 	start := strings.Index(s, "<")
 	end := strings.Index(s, ">")
 	if start < 0 || end < 0 || end <= start {
-		return s
+		return strings.TrimSpace(s)
 	}
-	return s[start+1 : end]
+	return strings.TrimSpace(s[start+1 : end])
+}
+
+func textValue(value string) pgtype.Text {
+	return pgtype.Text{String: value, Valid: value != ""}
 }

@@ -8,14 +8,13 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/shenith404/email-sandbox/internal/config"
+	"github.com/shenith404/email-sandbox/internal/db"
 	"github.com/shenith404/email-sandbox/internal/store"
 )
 
 func main() {
-	if err := godotenv.Load(); err != nil {
-		if err2 := godotenv.Load("../.env"); err2 != nil {
-			log.Printf("No .env file found, continuing with environment: %v", err)
-		}
+	if err := loadEnvFiles(); err != nil {
+		log.Printf("No .env file found, continuing with environment: %v", err)
 	}
 
 	cfg := config.Load()
@@ -27,17 +26,36 @@ func main() {
 		log.Fatalf("Failed to initialize Postgres store: %v", err)
 	}
 	defer pgStore.Close()
+	queries := db.New(pgStore.Pool)
 
 	smtpAddr := os.Getenv("SMTP_ADDR")
 	if smtpAddr == "" {
 		smtpAddr = "0.0.0.0:2525"
 	}
 
-	server := New(smtpAddr, pgStore, nil)
+	server := New(smtpAddr, queries, nil)
 	log.Printf("SMTP server is running on %s", smtpAddr)
 	if err := server.ListenAndServe(); err != nil {
 		log.Fatalf("Failed to start SMTP server: %v", err)
 	}
 
 	_ = fmt.Sprintf
+}
+
+func loadEnvFiles() error {
+	paths := []string{
+		".env",
+		"../.env",
+		"../../.env",
+		"../../../.env",
+	}
+	var lastErr error
+	for _, p := range paths {
+		if err := godotenv.Load(p); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+	}
+	return lastErr
 }
