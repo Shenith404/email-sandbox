@@ -35,7 +35,7 @@ func (r *PostgresRepository) CreateProject(name string) (*Project, error) {
 	proj, err := queries.CreateProject(context.Background(), db.CreateProjectParams{
 		Name:     name,
 		SmtpUser: username,
-		// The password will be hashed in the database, so we store the original password in the SmtpPass field of the returned Project struct.
+		// since this is local development, we can store the password in plain text. In production, consider hashing it before storing.
 		SmtpPass: password,
 	})
 	if err != nil {
