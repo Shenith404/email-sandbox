@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shenith404/email-sandbox/internal/db"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Repository interface {
@@ -29,17 +28,15 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 
 func (r *PostgresRepository) CreateProject(name string) (*Project, error) {
 	password := uuid.New().String()[:16] // Generate a random 16-character password
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
-	if err != nil {
-		return nil, err
-	}
+
 	username := "proj_" + uuid.New().String()[:8]
 
 	queries := db.New(r.pool)
 	proj, err := queries.CreateProject(context.Background(), db.CreateProjectParams{
 		Name:     name,
 		SmtpUser: username,
-		SmtpPass: string(hash),
+		// The password will be hashed in the database, so we store the original password in the SmtpPass field of the returned Project struct.
+		SmtpPass: password,
 	})
 	if err != nil {
 		return nil, err
@@ -91,10 +88,11 @@ func (r *PostgresRepository) DeleteProject(id int64) error {
 
 func toProject(proj db.Project) *Project {
 	return &Project{
-		ID:        proj.ID,
-		Name:      proj.Name,
-		SmtpUser:  proj.SmtpUser,
-		SmtpPass:  "",
+		ID:       proj.ID,
+		Name:     proj.Name,
+		SmtpUser: proj.SmtpUser,
+		// decode the hashed password back to the original password is not possible, so we return the hash here.
+		SmtpPass:  proj.SmtpPass,
 		CreatedAt: formatTimestamptz(proj.CreatedAt),
 	}
 }

@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import axios from "axios";
+import PostalMime from "postal-mime";
 import "./App.css";
 
 type ApiResponse<T> = {
@@ -183,6 +184,10 @@ function App() {
   const [unreadCounts, setUnreadCounts] = useState<Record<number, number>>({});
   const [iframeHeight, setIframeHeight] = useState(480);
 
+  // Email list pagination state
+  const [emailPage, setEmailPage] = useState(1);
+  const [emailTotalPages, setEmailTotalPages] = useState(1);
+
   const lastCountRef = useRef<Record<number, number>>({});
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -276,26 +281,41 @@ function App() {
   }, [projects]);
 
   const loadEmails = useCallback(
-    async (projectId: number, options: { silent?: boolean } = {}) => {
-      const { silent } = options;
+    async (
+      projectId: number,
+      options: { silent?: boolean; targetPage?: number } = {},
+    ) => {
+      const { silent, targetPage = 1 } = options;
       if (!silent) setEmailsLoading(true);
       try {
         const { data } = await api.get<ApiResponse<Email[]>>(
           `/projects/${projectId}/emails`,
-          { params: { page: 1, per_page: EMAILS_PER_PAGE } },
+          { params: { page: targetPage, per_page: EMAILS_PER_PAGE } },
         );
         const list = data.data ?? [];
         const unread = list.filter((email) => !email.is_read).length;
         setEmails(list);
+        setEmailPage(data.meta?.page ?? 1);
+        setEmailTotalPages(data.meta?.total_pages ?? 1);
+
+        // Unread counts logic can remain, but note it might only reflect the current page.
         setUnreadCounts((prev) => ({ ...prev, [projectId]: unread }));
+
         const prevCount = lastCountRef.current[projectId];
         const projectName =
           projectsRef.current.find((project) => project.id === projectId)
             ?.name ?? "Inbox";
-        if (silent && prevCount !== undefined && list.length > prevCount) {
+        if (
+          silent &&
+          prevCount !== undefined &&
+          list.length > prevCount &&
+          targetPage === 1
+        ) {
           pushToast(`New email received in ${projectName}`, "success");
         }
-        lastCountRef.current[projectId] = list.length;
+        if (targetPage === 1) {
+          lastCountRef.current[projectId] = list.length;
+        }
       } catch {
         if (!silent) {
           pushToast("Failed to load emails", "danger");
@@ -474,12 +494,29 @@ function App() {
 
   const updateIframeHeight = useCallback(() => {
     const frame = iframeRef.current;
-    if (!frame?.contentDocument?.body) return;
-    const height = frame.contentDocument.body.scrollHeight;
+    if (!frame || !frame.contentDocument) return;
+    const doc = frame.contentDocument;
+
+    // Attempt to get the accurate height
+    const height = Math.max(
+      doc.body?.scrollHeight || 0,
+      doc.documentElement?.scrollHeight || 0,
+      doc.body?.offsetHeight || 0,
+      doc.documentElement?.offsetHeight || 0,
+    );
     if (height) {
-      setIframeHeight(Math.max(320, height));
+      setIframeHeight(Math.max(400, height + 40));
     }
   }, []);
+
+  // Update iframe height whenever active tab changes to HTML,
+  // or dev preview changes, or document updates
+  useEffect(() => {
+    if (activeTab === "html") {
+      const timer = window.setTimeout(updateIframeHeight, 150);
+      return () => window.clearTimeout(timer);
+    }
+  }, [htmlDocument, activeTab, devicePreview, updateIframeHeight]);
 
   useEffect(() => {
     loadProjects();
@@ -498,17 +535,18 @@ function App() {
     setSelectedEmail(null);
     setActiveTab("html");
     setDevicePreview("desktop");
-    loadEmails(selectedProjectId);
+    loadEmails(selectedProjectId, { targetPage: 1 });
+    setEmailPage(1);
     setMobilePanel("list");
   }, [selectedProjectId, loadEmails, refreshProject]);
 
   useEffect(() => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || emailPage !== 1) return;
     const timer = window.setInterval(() => {
-      loadEmails(selectedProjectId, { silent: true });
+      loadEmails(selectedProjectId, { silent: true, targetPage: 1 });
     }, EMAIL_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [selectedProjectId, loadEmails]);
+  }, [selectedProjectId, emailPage, loadEmails]);
 
   useEffect(() => {
     if (!selectedEmailId) return;
@@ -554,28 +592,48 @@ function App() {
     handleDeleteEmail,
   ]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => updateIframeHeight(), 60);
-    return () => window.clearTimeout(timer);
-  }, [selectedEmail, devicePreview, updateIframeHeight]);
-
   const { body: rawBody } = useMemo(() => {
     return splitRaw(selectedEmail?.raw_message ?? "");
   }, [selectedEmail]);
 
+  const [parsedHtmlBody, setParsedHtmlBody] = useState("");
+  const [parsedTextBody, setParsedTextBody] = useState("");
+
+  useEffect(() => {
+    if (!selectedEmail?.raw_message) {
+      setParsedHtmlBody("");
+      setParsedTextBody("");
+      return;
+    }
+
+    const parse = async () => {
+      try {
+        const parser = new PostalMime();
+        const parsed = await parser.parse(selectedEmail.raw_message);
+        setParsedHtmlBody(parsed.html || "");
+        setParsedTextBody(parsed.text || "");
+      } catch (err) {
+        console.error("PostalMime Error:", err);
+      }
+    };
+    parse();
+  }, [selectedEmail?.raw_message]);
+
   const htmlBody = useMemo(() => {
     if (!selectedEmail) return "";
     if (selectedEmail.html_body) return selectedEmail.html_body;
+    if (parsedHtmlBody) return parsedHtmlBody;
     if (looksLikeHtml(rawBody)) return rawBody;
     return "";
-  }, [selectedEmail, rawBody]);
+  }, [selectedEmail, parsedHtmlBody, rawBody]);
 
   const textBody = useMemo(() => {
     if (!selectedEmail) return "";
     if (selectedEmail.text_body) return selectedEmail.text_body;
+    if (parsedTextBody) return parsedTextBody;
     if (!htmlBody) return rawBody;
     return "";
-  }, [selectedEmail, rawBody, htmlBody]);
+  }, [selectedEmail, parsedTextBody, htmlBody, rawBody]);
 
   const headers = useMemo(
     () => parseHeaders(selectedEmail?.raw_message ?? ""),
@@ -916,6 +974,38 @@ function App() {
                       </button>
                     </div>
                   ))}
+
+                  {emailTotalPages > 1 && (
+                    <div className="pagination">
+                      <button
+                        className="icon-btn"
+                        onClick={() =>
+                          selectedProjectId &&
+                          loadEmails(selectedProjectId, {
+                            targetPage: emailPage - 1,
+                          })
+                        }
+                        disabled={emailPage <= 1}
+                      >
+                        Previous
+                      </button>
+                      <span className="muted">
+                        Page {emailPage} of {emailTotalPages}
+                      </span>
+                      <button
+                        className="icon-btn"
+                        onClick={() =>
+                          selectedProjectId &&
+                          loadEmails(selectedProjectId, {
+                            targetPage: emailPage + 1,
+                          })
+                        }
+                        disabled={emailPage >= emailTotalPages}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -1041,8 +1131,9 @@ function App() {
                           title="HTML email preview"
                           sandbox="allow-same-origin"
                           srcDoc={htmlDocument}
-                          style={{ height: iframeHeight }}
+                          style={{ minHeight: "600px", height: iframeHeight }}
                           onLoad={updateIframeHeight}
+                          scrolling="no"
                         />
                       </div>
                     </div>
