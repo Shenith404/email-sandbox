@@ -290,7 +290,8 @@ function App() {
         setUnreadCounts((prev) => ({ ...prev, [projectId]: unread }));
         const prevCount = lastCountRef.current[projectId];
         const projectName =
-          projectsRef.current.find((project) => project.id === projectId)?.name ?? "Inbox";
+          projectsRef.current.find((project) => project.id === projectId)
+            ?.name ?? "Inbox";
         if (silent && prevCount !== undefined && list.length > prevCount) {
           pushToast(`New email received in ${projectName}`, "success");
         }
