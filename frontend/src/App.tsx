@@ -1128,13 +1128,13 @@ function App() {
                         style={{ width: previewWidth }}
                       >
                         <iframe
+
                           ref={iframeRef}
                           title="HTML email  preview"
                           sandbox="allow-same-origin"
                           srcDoc={htmlDocument}
-                          style={{ minHeight: "600px", height: iframeHeight }}
+                          style={{ minHeight: "600px" , padding: 10 }}
                           onLoad={updateIframeHeight}
-                          scrolling="no"
                         />
                       </div>
                     </div>

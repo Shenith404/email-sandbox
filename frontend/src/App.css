@@ -482,7 +482,7 @@
 .iframe-frame {
   background: #fff;
   border-radius: 12px;
-  overflow: hidden;
+  overflow: scroll;
   border: 1px solid rgba(15, 23, 42, 0.15);
   max-width: 100%;
   transition: width 0.3s ease;
