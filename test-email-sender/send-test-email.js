@@ -2,8 +2,8 @@ const nodemailer = require("nodemailer");
 
 const host = process.env.SMTP_HOST || "127.0.0.1";
 const port = Number(process.env.SMTP_PORT || 2525);
-const user = process.env.SMTP_USER || "proj_d6aec53b";
-const pass = process.env.SMTP_PASS || "342cdf5f-2c53-4a";
+const user = process.env.SMTP_USER || "proj_de493b25";
+const pass = process.env.SMTP_PASS || "8c95ecff-2659-47";
 
 const from = process.env.MAIL_FROM || "sender@example.com";
 const to = process.env.MAIL_TO || "receiver@example.com";

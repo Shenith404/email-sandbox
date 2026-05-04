@@ -13,7 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shenith404/email-sandbox/internal/db"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type Server struct {
@@ -99,7 +98,8 @@ func (s *Server) handleConn(conn net.Conn) {
 			username, password := fields[1], fields[2]
 
 			proj, err := s.db.GetProjectByUser(context.Background(), username)
-			if err != nil || bcrypt.CompareHashAndPassword([]byte(proj.SmtpPass), []byte(password)) != nil {
+			// since this local we dont hash the password, just compare directly
+			if err != nil || proj.SmtpPass != password {
 				writeLine("535 Auth failed")
 				continue
 			}
@@ -176,8 +176,6 @@ func (s *Server) storeEmail(projectID int64, from string, to string, raw string)
 		log.Printf("store email error: %v", err)
 	}
 }
-
-
 
 func extractAngle(s string) string {
 	start := strings.Index(s, "<")

@@ -509,15 +509,6 @@ function App() {
     }
   }, []);
 
-  // Update iframe height whenever active tab changes to HTML,
-  // or dev preview changes, or document updates
-  useEffect(() => {
-    if (activeTab === "html") {
-      const timer = window.setTimeout(updateIframeHeight, 150);
-      return () => window.clearTimeout(timer);
-    }
-  }, [htmlDocument, activeTab, devicePreview, updateIframeHeight]);
-
   useEffect(() => {
     loadProjects();
   }, [loadProjects]);
@@ -641,6 +632,16 @@ function App() {
   );
   const headerDate = useMemo(() => getHeaderValue(headers, "Date"), [headers]);
   const htmlDocument = useMemo(() => buildHtmlDocument(htmlBody), [htmlBody]);
+
+  // Update iframe height whenever active tab changes to HTML,
+  // or dev preview changes, or document updates.
+  useEffect(() => {
+    if (activeTab === "html") {
+      const timer = window.setTimeout(updateIframeHeight, 150);
+      return () => window.clearTimeout(timer);
+    }
+  }, [htmlDocument, activeTab, devicePreview, updateIframeHeight]);
+
   const emailSize = useMemo(
     () => formatBytes(new Blob([selectedEmail?.raw_message ?? ""]).size),
     [selectedEmail],
@@ -1128,7 +1129,7 @@ function App() {
                       >
                         <iframe
                           ref={iframeRef}
-                          title="HTML email preview"
+                          title="HTML email  preview"
                           sandbox="allow-same-origin"
                           srcDoc={htmlDocument}
                           style={{ minHeight: "600px", height: iframeHeight }}
@@ -1163,6 +1164,7 @@ function App() {
                 )}
                 {activeTab === "source" && (
                   <pre className="code-block">
+                    
                     {htmlBody || "No HTML source."}
                   </pre>
                 )}
