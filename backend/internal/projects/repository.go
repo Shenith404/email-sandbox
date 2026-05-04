@@ -12,7 +12,7 @@ import (
 )
 
 type Repository interface {
-	CreateProject(name string) error
+	CreateProject(name string) (*Project, error)
 	GetProjectByID(id int64) (*Project, error)
 	GetProjectBySmtpUser(smtpUser string) (*Project, error)
 	ListProjects() ([]*Project, error)
@@ -27,21 +27,27 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{pool: pool}
 }
 
-func (r *PostgresRepository) CreateProject(name string) error {
+func (r *PostgresRepository) CreateProject(name string) (*Project, error) {
 	password := uuid.New().String()[:16] // Generate a random 16-character password
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	username := "proj_" + uuid.New().String()[:8]
 
 	queries := db.New(r.pool)
-	_, err = queries.CreateProject(context.Background(), db.CreateProjectParams{
+	proj, err := queries.CreateProject(context.Background(), db.CreateProjectParams{
 		Name:     name,
 		SmtpUser: username,
 		SmtpPass: string(hash),
 	})
-	return err
+	if err != nil {
+		return nil, err
+	}
+
+	created := toProject(proj)
+	created.SmtpPass = password
+	return created, nil
 }
 
 func (r *PostgresRepository) GetProjectByID(id int64) (*Project, error) {
@@ -88,7 +94,7 @@ func toProject(proj db.Project) *Project {
 		ID:        proj.ID,
 		Name:      proj.Name,
 		SmtpUser:  proj.SmtpUser,
-		SmtpPass:  proj.SmtpPass,
+		SmtpPass:  "",
 		CreatedAt: formatTimestamptz(proj.CreatedAt),
 	}
 }

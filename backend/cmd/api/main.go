@@ -14,6 +14,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/shenith404/email-sandbox/internal/config"
 	"github.com/shenith404/email-sandbox/internal/middleware"
+	"github.com/shenith404/email-sandbox/internal/projects"
 	"github.com/shenith404/email-sandbox/internal/store"
 )
 
@@ -40,10 +41,12 @@ func main() {
 	defer pgStore.Close()
 
 	// Init Repositories
+	projectRepo := projects.NewPostgresRepository(pgStore.Pool)
 
 	//Init Servieces
 
 	//Init Handlers
+	projectHandler := projects.NewHandler(projectRepo)
 
 	// Setup Router
 	r := chi.NewRouter()
@@ -63,7 +66,7 @@ func main() {
 	// API v1 routes
 
 	r.Route("/api/v1", func(r chi.Router) {
-
+		projectHandler.RegisterRoutes(r)
 	})
 
 	// Create Server
