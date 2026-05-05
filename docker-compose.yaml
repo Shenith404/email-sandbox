@@ -13,7 +13,6 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/sql:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
         - "CMD-SHELL"
@@ -39,13 +38,91 @@ services:
       - /tmp
       - /run
 
-  sqlc:
-    image: sqlc/sqlc:latest
-    container_name: sqlc_mail_sandbox
-    working_dir: /src
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.goose
+    container_name: goose_mail_sandbox
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
-      - ./:/src
-    command: ["generate", "-f", "backend/sqlc.yaml"]
+      - ./backend/sql/migrations:/migrations:ro
+    command:
+      - "-dir"
+      - "/migrations"
+      - "postgres"
+      - "user=${POSTGRES_USER:-admin-user} password=${POSTGRES_PASSWORD:-password} host=postgres port=${POSTGRES_PORT:-5432} dbname=${POSTGRES_DB:-mailsandbox} sslmode=disable"
+      - "up"
+    restart: "no"
+    networks:
+      - sandbox-network
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: api
+    container_name: api_mail_sandbox
+    restart: unless-stopped
+    environment:
+      SERVER_HOST: ${SERVER_HOST:-0.0.0.0}
+      SERVER_PORT: ${SERVER_PORT:-8080}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_USER: ${POSTGRES_USER:-admin-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-mailsandbox}
+      POSTGRES_SSL_MODE: ${POSTGRES_SSL_MODE:-disable}
+      POSTGRES_MAX_CONNS: ${POSTGRES_MAX_CONNS:-25}
+      POSTGRES_MIN_CONNS: ${POSTGRES_MIN_CONNS:-5}
+      RATE_LIMIT_HOLD_PER_MINUTE: ${RATE_LIMIT_HOLD_PER_MINUTE:-20}
+      RATE_LIMIT_BUCKET_TTL: ${RATE_LIMIT_BUCKET_TTL:-1m}
+    ports:
+      - "${SERVER_PORT:-8080}:${SERVER_PORT:-8080}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - sandbox-network
+
+  smtp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: smtp
+    container_name: smtp_mail_sandbox
+    restart: unless-stopped
+    environment:
+      SMTP_ADDR: ${SMTP_ADDR:-0.0.0.0:2525}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_USER: ${POSTGRES_USER:-admin-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-mailsandbox}
+      POSTGRES_SSL_MODE: ${POSTGRES_SSL_MODE:-disable}
+    ports:
+      - "${SMTP_PORT:-2525}:${SMTP_PORT:-2525}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - sandbox-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend_mail_sandbox
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      - api
     networks:
       - sandbox-network
 
